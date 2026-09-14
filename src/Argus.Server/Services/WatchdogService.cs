@@ -71,7 +71,7 @@ public sealed class WatchdogService : BackgroundService
         foreach (var matchKey in _selection.Selected)
         {
             var window = WindowEnumerator.FindByMatchKey(matchKey, available);
-            if (window is not null) _capture.Attach(window);
+            if (window is not null) _capture.Attach(window, matchKey);
         }
     }
 
@@ -120,7 +120,7 @@ public sealed class WatchdogService : BackgroundService
             if (_capture.FindByMatchKey(matchKey) is not null) continue;
 
             var window = WindowEnumerator.FindByMatchKey(matchKey, available);
-            if (window is not null) _capture.Attach(window);
+            if (window is not null) _capture.Attach(window, matchKey);
         }
 
         await _hub.Clients.All.SendAsync("Heartbeat", new

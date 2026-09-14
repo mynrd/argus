@@ -86,7 +86,12 @@ public static class WindowEnumerator
     /// <summary>
     /// Finds a window matching a previously saved <see cref="WindowInfo.MatchKey"/>. Used by the
     /// watchdog to re-attach after the target app is closed and reopened, and its HWND changes.
-    /// Exact title match wins; otherwise falls back to any window of the same process.
+    ///
+    /// Exact title match wins. Failing that, a single window of the same process is taken to be
+    /// the same app under a new title - editors and terminals retitle themselves constantly, so
+    /// without that a saved pick would be lost the moment the file changed. Two or more windows of
+    /// that process and it gives up: "the first PowerShell I found" is a window nobody chose, and
+    /// putting it on the dashboard reads as Argus deciding what to watch.
     /// </summary>
     public static WindowInfo? FindByMatchKey(string matchKey, IReadOnlyList<WindowInfo>? candidates = null)
     {
@@ -100,8 +105,12 @@ public static class WindowEnumerator
         if (sep <= 0) return null;
         var processName = matchKey[..sep];
 
-        return candidates.FirstOrDefault(w =>
-            string.Equals(w.ProcessName, processName, StringComparison.OrdinalIgnoreCase));
+        var sameProcess = candidates
+            .Where(w => string.Equals(w.ProcessName, processName, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
+            .ToList();
+
+        return sameProcess.Count == 1 ? sameProcess[0] : null;
     }
 
     internal static bool TryDescribe(nint hwnd, nint shellWindow, out WindowInfo info)

@@ -96,6 +96,20 @@ public class WindowEnumerationTests
     }
 
     [Fact]
+    public void FindByMatchKey_gives_up_when_the_process_has_more_than_one_window()
+    {
+        // Two terminals open and a saved key whose title has drifted: there is no way to tell which
+        // one was picked, and guessing puts a window the user never chose on the dashboard.
+        var candidates = new[]
+        {
+            SampleWindow("WindowsTerminal", "Windows PowerShell", handle: 1),
+            SampleWindow("WindowsTerminal", "Work Hub", handle: 2),
+        };
+
+        Assert.Null(WindowEnumerator.FindByMatchKey("WindowsTerminal|\u2802 Run project", candidates));
+    }
+
+    [Fact]
     public void FindByMatchKey_returns_null_when_the_process_is_not_running()
     {
         var candidates = new[] { SampleWindow("notepad++", "a - Notepad++") };

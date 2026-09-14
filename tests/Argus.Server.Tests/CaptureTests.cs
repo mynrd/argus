@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using Argus.Server.Capture;
+using Argus.Server.Streaming;
 using Argus.Server.Windows;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,6 +9,32 @@ namespace Argus.Server.Tests;
 
 public class CaptureTests
 {
+    /// <summary>
+    /// The regression behind "I stopped watching everything, refreshed, and it was back": detach
+    /// removes the session's SelectionKey from the store, so that key must stay exactly as it was
+    /// saved even while the window retitles itself.
+    /// </summary>
+    [Fact]
+    public void A_sessions_selection_key_does_not_follow_the_window_title()
+    {
+        var target = WindowEnumerator.Enumerate().FirstOrDefault(w => w.Width > 300 && w.Height > 300);
+        if (target is null) return;   // headless machine - nothing to attach to
+
+        using var manager = new CaptureManager(
+            new ClientRegistry(), NullLogger<CaptureManager>.Instance, NullLoggerFactory.Instance);
+
+        // What the watchdog does on restore: attach under the key that is on disk, which may carry
+        // an older title than the window has now.
+        const string saved = "SomeProcess|the title it had when it was picked";
+        var session = manager.Attach(target, saved);
+
+        session.UpdateInfo(target with { Title = "an entirely different title" });
+
+        Assert.Equal(saved, session.SelectionKey);
+        Assert.NotEqual(saved, session.MatchKey);
+        Assert.NotNull(manager.FindByMatchKey(saved));
+    }
+
     [Fact]
     public void Encode_produces_a_real_jpeg_at_the_preset_size()
     {

@@ -30,11 +30,21 @@ public sealed class CaptureManager : IDisposable
 
     public CaptureSession? Find(long handle) => _sessions.TryGetValue(handle, out var s) ? s : null;
 
+    /// <summary>
+    /// Finds an attached session by either the key it was saved under or its live title, so a
+    /// caller holding a stale key still recognises that the app is already on the dashboard.
+    /// </summary>
     public CaptureSession? FindByMatchKey(string matchKey) =>
         _sessions.Values.FirstOrDefault(s =>
+            string.Equals(s.SelectionKey, matchKey, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(s.MatchKey, matchKey, StringComparison.OrdinalIgnoreCase));
 
-    public CaptureSession Attach(WindowInfo info)
+    /// <param name="selectionKey">
+    /// The key the caller has stored, or will store, for this window. Defaults to the window's
+    /// current <see cref="WindowInfo.MatchKey"/>; the watchdog passes the saved key instead, which
+    /// may carry an older title.
+    /// </param>
+    public CaptureSession Attach(WindowInfo info, string? selectionKey = null)
     {
         return _sessions.GetOrAdd(info.Handle, _ =>
         {
@@ -43,6 +53,7 @@ public sealed class CaptureManager : IDisposable
 
             return new CaptureSession(
                 info,
+                selectionKey ?? info.MatchKey,
                 _loggerFactory.CreateLogger($"capture:{info.ProcessName}"),
                 SendFrame,
                 session => StatusChanged?.Invoke(session.Snapshot()));

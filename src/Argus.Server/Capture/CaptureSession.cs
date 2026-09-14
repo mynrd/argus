@@ -52,11 +52,13 @@ public sealed class CaptureSession : IDisposable
 
     public CaptureSession(
         WindowInfo info,
+        string selectionKey,
         ILogger log,
         Action<long, byte[], string> send,
         Action<CaptureSession> onStatusChanged)
     {
         _info = info;
+        SelectionKey = selectionKey;
         _log = log;
         _send = send;
         _onStatusChanged = onStatusChanged;
@@ -75,6 +77,17 @@ public sealed class CaptureSession : IDisposable
     public WindowStatus Status => _status;
     public int SubscriberCount => _subscribers.Count;
     public string MatchKey => _info.MatchKey;
+
+    /// <summary>
+    /// The key this session is filed under in <see cref="Services.SelectionStore"/>, fixed at
+    /// attach time and never updated.
+    ///
+    /// It has to be separate from <see cref="MatchKey"/>, which follows the live title: a CLI that
+    /// spins a braille frame into its window title changes MatchKey several times a second, so
+    /// removing by MatchKey on detach deletes a key that was never stored and leaves the real entry
+    /// on disk - the watchdog then re-attaches the app seconds after you stopped watching it.
+    /// </summary>
+    public string SelectionKey { get; }
 
     /// <summary>
     /// Frames per second over the last <see cref="FpsWindow"/> only.

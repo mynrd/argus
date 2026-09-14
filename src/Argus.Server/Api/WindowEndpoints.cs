@@ -60,7 +60,7 @@ public static class WindowEndpoints
 
             foreach (var session in capture.Sessions)
             {
-                if (!wanted.Contains(session.MatchKey)) capture.Detach(session.Handle);
+                if (!wanted.Contains(session.SelectionKey)) capture.Detach(session.Handle);
             }
 
             foreach (var matchKey in wanted)
@@ -68,7 +68,7 @@ public static class WindowEndpoints
                 if (capture.FindByMatchKey(matchKey) is not null) continue;
 
                 var window = WindowEnumerator.FindByMatchKey(matchKey, available);
-                if (window is not null) capture.Attach(window);
+                if (window is not null) capture.Attach(window, matchKey);
             }
 
             return Results.Ok(capture.Sessions.Select(s => s.Snapshot()));
@@ -79,14 +79,19 @@ public static class WindowEndpoints
             var window = WindowEnumerator.Describe(handle);
             if (window is null) return Results.NotFound(new { error = "No such window" });
 
-            selection.Add(window.MatchKey);
-            return Results.Ok(capture.Attach(window).Snapshot());
+            // Save the key the session actually carries, not the one just enumerated: if it was
+            // already attached, Attach hands back the existing session, and storing anything else
+            // would leave an entry that detach cannot remove.
+            var session = capture.Attach(window);
+            selection.Add(session.SelectionKey);
+
+            return Results.Ok(session.Snapshot());
         });
 
         app.MapPost("/api/windows/{handle:long}/detach",
             (long handle, CaptureManager capture, SelectionStore selection, InputRouter input) =>
         {
-            if (capture.Find(handle) is { } session) selection.Remove(session.MatchKey);
+            if (capture.Find(handle) is { } session) selection.Remove(session.SelectionKey);
             input.Release(handle);
             capture.Detach(handle);
             return Results.NoContent();
