@@ -21,3 +21,6 @@ src/Argus.Server/wwwroot/
 .temp-*
 # Tracked despite the .temp-* rule above - checked in on purpose
 !.temp-run-monitor-github.ps1
+
+# mynrd-flow local files (not committed)
+CLAUDE.local.md
