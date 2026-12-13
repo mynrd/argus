@@ -114,6 +114,12 @@ export interface BrowseEntry {
   isDirectory: boolean;
 }
 
+/** A folder pinned to the top of the Explorer page. Mirrors Argus.Server.Services.FolderFavourite. */
+export interface FolderFavourite {
+  path: string;
+  name: string;
+}
+
 /** An app the Explorer page can hand a path to. Mirrors Argus.Server.Services.OpenWithApp. */
 export interface OpenWithApp {
   key: string;

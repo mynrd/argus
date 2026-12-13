@@ -4,6 +4,8 @@ namespace Argus.Server.Api;
 
 public sealed record OpenWithRequest(string Path, string? App);
 
+public sealed record FolderFavouriteRequest(string Path, string? Name);
+
 /// <summary>
 /// The host's filesystem, and handing one of its files to an app over there.
 ///
@@ -24,6 +26,48 @@ public static class ExplorerEndpoints
         // The Explorer page's listing - every file, not just the launchable ones.
         app.MapGet("/api/explore", (string? path) =>
             Results.Ok(Listing(HostFileBrowser.List(path, runnableOnly: false))));
+
+        // One host file's bytes, for the Explorer page's preview: video, audio, images, PDFs and
+        // text are shown in the browser instead of on the PC. Range requests are honoured so a
+        // video can seek without downloading the whole file first.
+        app.MapGet("/api/file", (string? path, bool? download, HttpContext context) =>
+        {
+            if (string.IsNullOrWhiteSpace(path)) return Results.BadRequest(new { error = "No path" });
+
+            string full;
+            try { full = Path.GetFullPath(path.Trim()); }
+            catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+
+            if (!File.Exists(full)) return Results.NotFound(new { error = $"'{full}' is not a file." });
+
+            // The file is served from this origin, which holds the session cookie. A host .html or
+            // .svg must not run script here, so every response is sandboxed and never sniffed.
+            // PDFs are the exception: a sandboxed response is refused by the browser's PDF viewer,
+            // which runs isolated from the page anyway.
+            string contentType = FilePreview.ContentType(full);
+            if (contentType != "application/pdf")
+            {
+                context.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'";
+            }
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers.CacheControl = "no-store";
+
+            return Results.File(
+                full,
+                contentType,
+                fileDownloadName: download == true ? Path.GetFileName(full) : null,
+                enableRangeProcessing: true);
+        });
+
+        // Favourite folders, pinned to the top of the Explorer page. Each change answers with the
+        // whole list so every client sees the same order.
+        app.MapGet("/api/explore/favourites", (FolderFavouriteStore store) => Results.Ok(store.Current));
+
+        app.MapPut("/api/explore/favourites", (FolderFavouriteRequest body, FolderFavouriteStore store) =>
+            Results.Ok(store.Add(body.Path, body.Name)));
+
+        app.MapDelete("/api/explore/favourites", (string path, FolderFavouriteStore store) =>
+            Results.Ok(store.Remove(path)));
 
         // The apps the Explorer page offers, so the list lives in one place.
         app.MapGet("/api/open-with/apps", () => Results.Ok(OpenWithLauncher.Apps.Select(a => new

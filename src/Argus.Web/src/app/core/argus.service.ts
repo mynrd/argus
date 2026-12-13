@@ -24,6 +24,7 @@ import {
   WindowListItem,
   WindowStatus,
   WindowStatusUpdate,
+  FolderFavourite,
 } from './models';
 import { SessionService } from './session.service';
 
@@ -414,6 +415,54 @@ export class ArgusService {
         app,
       })) ?? { started: false, reason: FAILED }
     );
+  }
+
+  /** The Explorer page's favourite folders, saved on the host. */
+  async folderFavourites(): Promise<FolderFavourite[]> {
+    return (await this.get<FolderFavourite[]>('/api/explore/favourites')) ?? [];
+  }
+
+  /** Adds a favourite folder (or renames it). Answers with the whole list, or null on failure. */
+  async addFolderFavourite(path: string, name?: string): Promise<FolderFavourite[] | null> {
+    return (await this.send<FolderFavourite[]>('PUT', '/api/explore/favourites', { path, name })) ?? null;
+  }
+
+  async removeFolderFavourite(path: string): Promise<FolderFavourite[] | null> {
+    return (
+      (await this.send<FolderFavourite[]>(
+        'DELETE',
+        `/api/explore/favourites?path=${encodeURIComponent(path)}`,
+      )) ?? null
+    );
+  }
+
+  /** URL of a host file's bytes, for <video>, <img> and friends. Same origin, so the cookie rides. */
+  fileUrl(path: string, download = false): string {
+    const url = `${this.origin}/api/file?path=${encodeURIComponent(path)}`;
+    return download ? `${url}&download=true` : url;
+  }
+
+  /**
+   * The start of a host text file, at most maxBytes of it. `truncated` says there is more.
+   * Returns null when the file could not be read.
+   */
+  async fileText(
+    path: string,
+    maxBytes = 1024 * 1024,
+  ): Promise<{ text: string; truncated: boolean } | null> {
+    try {
+      const response = await fetch(this.fileUrl(path), {
+        credentials: 'same-origin',
+        headers: { Range: `bytes=0-${maxBytes - 1}` },
+      });
+      if (!response.ok) return null;
+
+      const text = await response.text();
+      const total = Number(response.headers.get('Content-Range')?.split('/')[1] ?? NaN);
+      return { text, truncated: response.status === 206 && total > maxBytes };
+    } catch {
+      return null;
+    }
   }
 
   /** Every TCP port the host is listening on, plus any favourite that is not. */

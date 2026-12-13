@@ -34,6 +34,7 @@ builder.Services.AddSingleton<ApplicationLauncher>();
 builder.Services.AddSingleton<OpenWithLauncher>();
 builder.Services.AddSingleton<PortProbe>();
 builder.Services.AddSingleton<PortPreferenceStore>();
+builder.Services.AddSingleton<FolderFavouriteStore>();
 builder.Services.AddSingleton<TerminalHostClient>();
 builder.Services.AddSingleton<TerminalProcessScanner>();
 

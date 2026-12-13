@@ -23,6 +23,8 @@ Then open the URL it prints. That is it - one command, one process.
 .\run.ps1 -Password "some-password"  # require a password to view or type (see Access and security)
 ```
 
+To have it always running from a tray icon, see [Keeping it running](#keeping-it-running).
+
 Requires the .NET 10 SDK and Node.js. First run installs npm packages automatically.
 
 ---
@@ -382,6 +384,35 @@ wifi adapter is using. Check with `Get-NetConnectionProfile`; a home network lef
 drop the connection even though Argus is listening on the address.
 
 ### Keeping it running
+
+`tray.ps1` runs Argus from the notification area, with no console window:
+
+```powershell
+.\tray.ps1                      # start it now
+.\tray.ps1 -Shortcut -Startup   # Start menu and desktop shortcuts, and start it at sign-in
+```
+
+It runs the same `run.ps1`, hidden. Left-click the eye for a window with the addresses, status and
+latest output; right-click for the menu: Open Argus, Open page, Copy Tailscale address, Restart,
+Stop / Start, Open log, Quit. The icon gets an amber dot while starting and turns grey when stopped.
+Closing the window hides it; Quit stops Argus. Open terminals, and apps opened from Argus, survive
+Restart, Stop and Quit. Starting the tray twice opens the window of the first one.
+
+At sign-in it waits up to 90 seconds for the network and Tailscale, because the server picks its
+addresses once, when it starts. If `run.ps1` is already running in a console, the tray shows that
+one and Quit leaves it alone. The other way round does not work: stop Argus in the tray before
+starting `run.ps1` yourself, or the build fails on the locked files.
+
+The tray takes no `-Password`, since a shortcut would keep it in plain text. To lock a tray-started
+Argus, set the user environment variable `Argus__Password`, then quit and start the tray:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Argus__Password', 'some-password', 'User')
+```
+
+It stays readable to anything running as you, terminals opened in Argus included.
+
+Output goes to `%LOCALAPPDATA%\Argus\tray\run.log`. The icon is drawn by `scripts/make-icon.ps1`.
 
 `.temp-run-monitor-github.ps1` is a local supervisor for a machine that should track this repo: it
 starts `run.ps1` as a child, polls `origin/main` every 30 seconds with `git ls-remote`, and on a

@@ -4,6 +4,27 @@
     <p class="muted sub">Files on the watched PC. Open one in an app over there.</p>
   </header>
 
+  <!-- Favourite folders, saved on the host, so the same list shows on every device. -->
+  <nav class="favourites" aria-label="Favourite folders">
+    <span class="fav-label muted">★ Favourites</span>
+    @for (fav of favourites(); track fav.path) {
+      <span class="fav" [class.current]="fav.path.toLowerCase() === (listing()?.path ?? '').toLowerCase()">
+        <button type="button" class="fav-go" (click)="goFavourite(fav)" [title]="fav.path">{{ fav.name }}</button>
+        @if (editingFavourites()) {
+          <button type="button" class="fav-act" (click)="renameFavourite(fav, $event)" aria-label="Rename {{ fav.name }}">✎</button>
+          <button type="button" class="fav-act" (click)="removeFavourite(fav, $event)" aria-label="Remove {{ fav.name }}">✕</button>
+        }
+      </span>
+    } @empty {
+      <span class="muted fav-empty">None yet. Tap ☆ next to a folder to add it.</span>
+    }
+    @if (favourites().length) {
+      <button type="button" class="ghost fav-edit" (click)="toggleEditFavourites()">
+        {{ editingFavourites() ? 'Done' : 'Edit' }}
+      </button>
+    }
+  </nav>
+
   <!-- Drives and the handful of folders worth one tap, always visible so you can jump without
        climbing back up the tree. -->
   <nav class="drives">
@@ -25,6 +46,18 @@
     </button>
     <button type="button" class="ghost" (click)="goRoot()" [disabled]="atRoot()">This PC</button>
     <span class="path truncate">{{ listing()?.label ?? 'Loading…' }}</span>
+    @if (!atRoot()) {
+      <button
+        type="button"
+        class="ghost star"
+        [class.on]="currentIsFavourite()"
+        (click)="toggleCurrentFavourite()"
+        [attr.aria-label]="currentIsFavourite() ? 'Remove this folder from favourites' : 'Add this folder to favourites'"
+        [title]="currentIsFavourite() ? 'Remove from favourites' : 'Add to favourites'"
+      >
+        {{ currentIsFavourite() ? '★' : '☆' }}
+      </button>
+    }
     <button type="button" class="ghost" (click)="refresh()">Refresh</button>
   </div>
 
@@ -46,7 +79,7 @@
             type="button"
             class="name"
             (click)="open(entry)"
-            [disabled]="!entry.isDirectory"
+            [disabled]="!entry.isDirectory && !previewKind(entry)"
             [attr.aria-label]="entry.isDirectory ? 'Open folder ' + entry.name : entry.name"
           >
             <span class="glyph">{{ entry.isDirectory ? '▸' : '' }}</span>
@@ -57,7 +90,21 @@
           </button>
 
           <div class="actions">
+            @if (entry.isDirectory && !atRoot()) {
+              <button
+                type="button"
+                class="ghost star"
+                [class.on]="isFavourite(entry)"
+                (click)="toggleEntryFavourite(entry, $event)"
+                [attr.aria-label]="isFavourite(entry) ? 'Remove ' + entry.name + ' from favourites' : 'Add ' + entry.name + ' to favourites'"
+              >
+                {{ isFavourite(entry) ? '★' : '☆' }}
+              </button>
+            }
             <!-- Folders have no default association to honour, so they only get the app list. -->
+            @if (previewKind(entry)) {
+              <button type="button" class="ghost" (click)="showPreview(entry, $event)">View</button>
+            }
             @if (!entry.isDirectory) {
               <button type="button" class="ghost" (click)="openDefault(entry, $event)">Open</button>
             }
@@ -70,6 +117,61 @@
     </ul>
   }
 </section>
+
+@if (preview(); as p) {
+  <div class="overlay viewer-overlay" (click)="closePreview()">
+    <div class="viewer" (click)="$event.stopPropagation()">
+      <header class="viewer-head">
+        <button type="button" class="ghost" (click)="stepPreview(-1)" aria-label="Previous file">‹</button>
+        <span class="viewer-title truncate" [title]="p.entry.path">{{ p.entry.name }}</span>
+        <button type="button" class="ghost" (click)="stepPreview(1)" aria-label="Next file">›</button>
+        <span class="spacer"></span>
+        @if (p.kind === 'markdown') {
+          <button type="button" class="ghost" (click)="toggleMarkdownSource()">
+            {{ markdownSource() ? 'Rendered' : 'Source' }}
+          </button>
+        }
+        <a class="button ghost" [href]="p.url" target="_blank" rel="noopener">New tab</a>
+        <a class="button ghost" [href]="downloadUrl(p.entry)">Download</a>
+        <button type="button" class="ghost" (click)="openPreviewOnPc()">Open on PC</button>
+        <button type="button" class="ghost" (click)="closePreview()" aria-label="Close preview">✕</button>
+      </header>
+
+      <div class="viewer-body" [class.media]="p.kind === 'video' || p.kind === 'image' || p.kind === 'audio'">
+        @switch (p.kind) {
+          @case ('video') {
+            <video [src]="p.url" controls autoplay playsinline preload="metadata"></video>
+          }
+          @case ('audio') {
+            <audio [src]="p.url" controls autoplay preload="metadata"></audio>
+          }
+          @case ('image') {
+            <img [src]="p.url" [alt]="p.entry.name" />
+          }
+          @case ('pdf') {
+            <iframe [src]="pdfUrl()" [title]="p.entry.name"></iframe>
+          }
+          @default {
+            @if (p.loading) {
+              <p class="muted none">Loading…</p>
+            } @else if (p.failed) {
+              <p class="banner bad">Could not read {{ p.entry.name }}.</p>
+            } @else {
+              @if (p.truncated) {
+                <p class="banner warn">Showing the first 1 MB only. Download for the rest.</p>
+              }
+              @if (p.kind === 'markdown' && !markdownSource()) {
+                <article class="markdown" [innerHTML]="p.html"></article>
+              } @else {
+                <pre class="text">{{ p.text }}</pre>
+              }
+            }
+          }
+        }
+      </div>
+    </div>
+  </div>
+}
 
 @if (picker(); as target) {
   <div class="overlay" (click)="closePicker()">
